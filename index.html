@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>健身管理系統</title>
+    <style>
+        body { font-family: sans-serif; padding: 15px; max-width: 500px; margin: auto; background: #f4f4f9; }
+        .card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        input, select, button { width: 100%; padding: 10px; margin: 5px 0; box-sizing: border-box; }
+        
+        .date-header { font-weight: bold; margin-top: 15px; color: #444; border-bottom: 2px solid #ddd; padding-bottom: 5px; }
+        
+        /* 穩定的排版：使用 display: flex 搭配明確的寬度限制 */
+        .log-row, .bw-row { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            padding: 8px 0; 
+            border-bottom: 1px solid #eee; 
+            font-size: 0.95em;
+        }
+        
+        /* 文字區塊：強制佔用所有可用寬度減去按鈕寬度 */
+        .content-text { 
+            width: calc(100% - 30px); 
+            white-space: nowrap; 
+            overflow: hidden; 
+            text-overflow: ellipsis; 
+            margin-right: 5px;
+        }
+        
+        .bw-text { color: #e67e22; font-weight: bold; }
+        
+        /* 按鈕固定寬度，確保不會擠壓到文字 */
+        .del-btn { 
+            width: 25px;
+            background: none; border: none; color: #ccc; cursor: pointer; 
+            font-size: 1.2em; font-weight: bold; padding: 0;
+            text-align: right;
+        }
+        .del-btn:hover { color: #ff4d4d; }
+    </style>
+</head>
+<body>
+
+    <h2>💪 健身管理系統</h2>
+
+    <div class="card">
+        <h3 style="margin-top:0; font-size: 1.1em;">⚖️ 體重紀錄</h3>
+        <input type="number" id="bwInput" placeholder="輸入今日體重 (kg)">
+        <button onclick="saveWeight()" style="background:#e67e22; color:white; border:none; cursor:pointer;">儲存體重</button>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0; font-size: 1.1em;">🏋️ 訓練紀錄</h3>
+        <input type="date" id="tDate">
+        <select id="exSelect" onchange="document.getElementById('manualEx').value = this.value">
+            <option value="">-- 選擇曾做過的動作 --</option>
+        </select>
+        <input type="text" id="manualEx" placeholder="動作名稱">
+        <input type="number" id="weight" placeholder="重量 (kg)">
+        <input type="number" id="reps" placeholder="次數">
+        <button onclick="saveTraining()" style="background:#28a745; color:white; border:none; cursor:pointer;">儲存訓練</button>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0; font-size: 1.1em;">🏆 查詢 PR</h3>
+        <select id="prSearchSelect" onchange="showPR()">
+            <option value="">-- 選擇動作查詢 --</option>
+        </select>
+        <div id="prResult" style="margin-top:10px; font-weight:bold; color:#444;"></div>
+    </div>
+
+    <div class="card">
+        <div id="logList"></div>
+    </div>
+
+    <script>
+        document.getElementById('tDate').valueAsDate = new Date();
+
+        function saveWeight() {
+            let val = document.getElementById('bwInput').value;
+            if(!val) return;
+            let bws = JSON.parse(localStorage.getItem('weights') || '[]');
+            bws.push({ id: Date.now(), date: document.getElementById('tDate').value, val: val });
+            localStorage.setItem('weights', JSON.stringify(bws));
+            updateUI();
+        }
+
+        function saveTraining() {
+            let ex = document.getElementById('manualEx').value;
+            if(!ex) return;
+            let data = JSON.parse(localStorage.getItem('trainings') || '[]');
+            data.push({ id: Date.now(), date: document.getElementById('tDate').value, ex: ex, w: document.getElementById('weight').value, r: document.getElementById('reps').value });
+            localStorage.setItem('trainings', JSON.stringify(data));
+            updateUI();
+        }
+
+        function deleteItem(type, id) {
+            let key = (type === 'bw') ? 'weights' : 'trainings';
+            let data = JSON.parse(localStorage.getItem(key) || '[]');
+            data = data.filter(t => t.id !== id);
+            localStorage.setItem(key, JSON.stringify(data));
+            updateUI();
+            showPR();
+        }
+
+        function showPR() {
+            const ex = document.getElementById('prSearchSelect').value;
+            const data = JSON.parse(localStorage.getItem('trainings') || '[]');
+            const history = data.filter(t => t.ex === ex && t.ex !== "");
+            const resDiv = document.getElementById('prResult');
+            if(history.length === 0) { resDiv.innerHTML = ""; return; }
+            const best = history.reduce((p, c) => parseInt(c.w) > parseInt(p.w) ? c : p);
+            resDiv.innerHTML = `最高紀錄：${best.w}kg x ${best.r} (${best.date})`;
+        }
+
+        function updateUI() {
+            const trainings = JSON.parse(localStorage.getItem('trainings') || '[]');
+            const weights = JSON.parse(localStorage.getItem('weights') || '[]');
+            const allDates = [...new Set([...trainings.map(t => t.date), ...weights.map(w => w.date)])].sort().reverse();
+            
+            const logList = document.getElementById('logList');
+            logList.innerHTML = allDates.map(d => `
+                <div class="date-header">${d}</div>
+                ${weights.filter(w => w.date === d).map(w => `
+                    <div class="bw-row">
+                        <span class="content-text bw-text">⚖️ 體重: ${w.val} kg</span>
+                        <button class="del-btn" onclick="deleteItem('bw', ${w.id})">×</button>
+                    </div>
+                `).join('')}
+                ${trainings.filter(t => t.date === d).map(t => `
+                    <div class="log-row">
+                        <span class="content-text">${t.ex}: ${t.w}kg x ${t.r}</span>
+                        <button class="del-btn" onclick="deleteItem('train', ${t.id})">×</button>
+                    </div>
+                `).join('')}
+            `).join('');
+
+            const exs = [...new Set(trainings.map(t => t.ex).filter(ex => ex !== ""))];
+            const selectHTML = '<option value="">-- 選擇動作查詢 --</option>' + exs.map(e => `<option value="${e}">${e}</option>`).join('');
+            document.getElementById('exSelect').innerHTML = selectHTML;
+            document.getElementById('prSearchSelect').innerHTML = selectHTML;
+        }
+
+        updateUI();
+    </script>
+</body>
+</html>
